@@ -1,0 +1,15 @@
+## 0.1.0 (2026-08-02)
+
+### First release
+
+Kotlin language support: a Lezer grammar covering Kotlin 2.2, plus
+highlighting, folding, indentation and completion.
+
+CodeMirror has never shipped Kotlin and no Lezer grammar for it existed. What
+stands in for one is the C-family stream mode ported from CodeMirror 5, which
+colours a keyword list, builds no tree, and predates string templates, raw
+strings, labels and annotations.
+
+The grammar was developed against 6 589 files from ktor, detekt,
+kotlinx.coroutines, Exposed, kotlinx.serialization and okio, of which 97.33%
+parse with no error node.

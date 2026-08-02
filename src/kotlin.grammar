@@ -1,0 +1,818 @@
+// Kotlin grammar for the Lezer parser system.
+//
+// Written against Kotlin 2.0, which is the language as people write it today:
+// data classes, sealed hierarchies, delegation, coroutines, trailing lambdas,
+// string templates and extension functions.
+//
+// Four things about Kotlin cannot be written down as a grammar, and they are
+// the only places this file leaves the page and asks tokens.ts for help.
+//
+// **A line break ends a statement, except where it does not.** Kotlin has no
+// semicolons and no indentation rule, so something has to decide at every line
+// break whether the expression carried on. The language reference answers it
+// one production at a time: a line break may stand in front of `.`, `?.`,
+// `&&`, `||`, `?:`, `else`, `catch`, `by`, `where`, `get`, a comma or a closing
+// bracket, and may not stand in front of `+`, `(`, `[`, an infix function's
+// name, or anything else that would otherwise continue an expression.
+// tokens.ts holds that list and emits a zero width `insertSemi` wherever a line
+// break really did end something. It is @lezer/javascript's semicolon
+// insertion, given Kotlin's answer to which tokens continue a line.
+//
+// **A string holds code.** `"hello $name"` and `"total: ${a + b}"` are strings
+// with expressions inside them, and the expression may hold another string. The
+// tokenizer cuts a string into a start, its content, its holes and an end, and
+// the grammar parses what is between the pieces. A raw string is the same
+// language with different rules about what ends it and no escapes at all.
+//
+// **Block comments nest.** `/* /* */ */` is one comment in Kotlin and two in
+// most other languages, and counting is not something a regular token does.
+//
+// **A `?` is three things.** `a?.b`, `a ?: b` and `Int?` share a character, and
+// so do `.`, `..` and `..<`. They are cut apart by token precedence rather than
+// by a rule, because the longest of them is not always the one that was meant.
+//
+// Four decisions about the tree are worth saying out loud.
+//
+// **Casing decides what a name is.** `Foo` is read as a type, `FOO_BAR` as a
+// constant and `foo` as a value, by the shape of the word rather than by where
+// it stands. Kotlin's own style guide asks for exactly that spelling, and it is
+// what lets `Regex(pattern)` colour as a constructor and `MAX_SIZE` as a
+// constant without the parser resolving a single name. Inside a type every
+// shape is accepted, so `val n: ID` and `val s: kotlin.String` both still name
+// types.
+//
+// **A modifier is a soft keyword.** `data`, `open`, `operator`, `value` and
+// twenty-odd others are ordinary identifiers everywhere except in front of a
+// declaration, so every one of them is an `@extend` rather than a
+// `@specialize`, and `val data = 1` still declares a variable called `data`.
+//
+// **A block is a lambda.** Kotlin has no bare block statement: `{ ... }` where
+// a statement belongs is a lambda nobody called. Only the places that take a
+// body take a Block, which is what keeps the two apart without a lookahead.
+//
+// **A declaration's parts are a list rather than a sequence.** A class header
+// may carry type parameters, a primary constructor, supertypes, constraints and
+// a body, each of them optional, which is thirty-two ways to write the same
+// rule and several hundred states to hold them all. They are written as a
+// repetition of parts instead. The grammar accepts a class body in front of a
+// supertype list, which Kotlin does not, and no highlighter has ever been the
+// worse for accepting something that does not compile.
+
+@precedence {
+  typeArgs,
+  typeMember @left,
+  typeNullable,
+  typeFunction @right,
+
+  member @left,
+  call,
+  postfix,
+  prefix,
+  as @left,
+  times @left,
+  plus @left,
+  range @left,
+  infix @left,
+  elvis @right,
+  isIn @left,
+  compare @left,
+  equal @left,
+  and @left,
+  or @left,
+  spread,
+  assign @right,
+  by,
+  block,
+  else @right,
+  statement
+}
+
+// A package declaration, an import and a file annotation stand at the top of a
+// file and nowhere else. Written as ordinary statements they would be legal
+// inside an `if`, and `import a.b as c` would then have to be told apart from
+// an expression cast with `as`.
+@top SourceFile { Shebang? (fileHeader semi)* statements }
+
+fileHeader { PackageHeader | ImportHeader | FileAnnotation }
+
+@skip { spaces | newline | LineComment | BlockComment | DocComment }
+
+// ── Statements ────────────────────────────────────────────────────────────────
+
+statements { (statement (semi statement)* semi?)? }
+
+statement {
+  declaration |
+  LabeledStatement |
+  ForStatement |
+  WhileStatement |
+  DoWhileStatement |
+  ExpressionStatement
+}
+
+// Kotlin lets an annotation stand in front of an expression, which is how
+// `@Suppress("UNCHECKED_CAST")` is put on the one cast it excuses rather than
+// on the whole function around it.
+ExpressionStatement { Annotation* ~annotated expression }
+
+// A label names the loop a `break` reaches for, and the lambda a `return` leaves.
+LabeledStatement { Label statement }
+
+// A block and a lambda with no parameters are written the same way, and only
+// where they stand says which was meant. The marker keeps both readings, and
+// the precedence on blockBody above is what picks the block where a body was
+// expected.
+Block { "{" statements "}" ~braces }
+
+// The body of an `if`, a loop or a `when` branch. A brace here opens a block
+// rather than a lambda, which is the one thing the two cannot both be.
+//
+// No declaration stands here. Kotlin allows `if (x) class Foo` and nobody has
+// ever written it, and letting a class header follow a bracket puts the `<` of
+// its type parameters where a comparison would go.
+controlBody { blockBody | controlStatement | ";" }
+
+controlStatement {
+  ExpressionStatement | ForStatement | WhileStatement | DoWhileStatement
+}
+
+blockBody[@dynamicPrecedence=1] { Block }
+
+// ── Headers ───────────────────────────────────────────────────────────────────
+
+PackageHeader { kw<"package"> qualifiedName }
+
+ImportHeader { ckw<"import"> importName ImportAlias? }
+
+// The star of `import a.b.*` is written as another segment rather than as a
+// tail, so that the parser never has to look past the dot to know which it is.
+importName { nameSegment (!member "." (nameSegment | Star))* }
+
+ImportAlias { kw<"as"> Definition }
+
+qualifiedName { nameSegment (!member "." nameSegment)* }
+
+nameSegment { PackageName | TypeName | ConstantName | BacktickName }
+
+// The one annotation whose target says it belongs to the file rather than to
+// whatever follows it, which is what lets it stand on its own above the package.
+FileAnnotation { "@" ckw<"file"> ":" annotationTarget }
+
+// ── Declarations ──────────────────────────────────────────────────────────────
+
+declaration {
+  ClassDeclaration |
+  ObjectDeclaration |
+  FunctionDeclaration |
+  PropertyDeclaration |
+  TypeAlias
+}
+
+// Written as one rule that has to be there rather than a list that may be
+// empty: a rule that can match nothing would make the parser decide, at the
+// first word of every statement, whether a declaration had begun.
+Modifiers { (Annotation | Modifier | ContextParameters)+ ~annotated }
+
+// The context a declaration asks to be called in, which Kotlin 2.2 writes in
+// front of it where a modifier would go, and which is spelled exactly like a
+// call to a function named `context`.
+ContextParameters {
+  ckw<"context"> "(" (contextParameter ("," contextParameter)*)? ","? ")"
+}
+
+contextParameter { NamedParameterType | type }
+
+Modifier { modifierWord }
+
+modifierWord {
+  ckw<"public"> | ckw<"private"> | ckw<"protected"> | ckw<"internal"> |
+  ckw<"abstract"> | ckw<"final"> | ckw<"open"> | ckw<"override"> |
+  ckw<"lateinit"> | ckw<"const"> | ckw<"sealed"> | ckw<"data"> | ckw<"inner"> |
+  ckw<"enum"> | ckw<"annotation"> | ckw<"value"> | ckw<"companion"> |
+  ckw<"inline"> | ckw<"noinline"> | ckw<"crossinline"> | ckw<"external"> |
+  ckw<"infix"> | ckw<"operator"> | ckw<"suspend"> | ckw<"tailrec"> |
+  ckw<"vararg"> | ckw<"reified"> | ckw<"expect"> | ckw<"actual">
+}
+
+ClassDeclaration { Modifiers? classKeyword Definition classPart* }
+
+// `fun interface` declares an interface with one method, and the `fun` in front
+// of it is part of the phrase rather than a modifier of its own.
+classKeyword { kw<"class"> | ckw<"interface"> | kw<"fun"> ckw<"interface"> }
+
+classPart {
+  TypeParameters |
+  PrimaryConstructor |
+  DelegationSpecifiers |
+  TypeConstraints |
+  ClassBody
+}
+
+// `object Registry`, `companion object`, and everything in between. A name is
+// required unless a modifier stands in front, which is what tells this apart
+// from the `object : Runnable { }` that builds a value.
+ObjectDeclaration {
+  Modifiers kw<"object"> Definition? objectPart* |
+  kw<"object"> Definition objectPart*
+}
+
+objectPart { DelegationSpecifiers | ClassBody }
+
+PrimaryConstructor { (Modifiers? ckw<"constructor">)? ClassParameters }
+
+ClassParameters { "(" (ClassParameter ("," ClassParameter)*)? ","? ")" }
+
+// A primary constructor's parameter may declare a property while it is at it,
+// which is the `val` or `var` standing in front of it.
+ClassParameter { Modifiers? (kw<"val"> | kw<"var">)? Definition ":" type DefaultValue? }
+
+DefaultValue { "=" expression }
+
+DelegationSpecifiers { ":" delegationSpecifier ("," delegationSpecifier)* }
+
+// A supertype, the call to its constructor where it has one, and the `by` that
+// hands an interface's implementation to somebody else.
+delegationSpecifier { ConstructorInvocation | DelegatedSuperType | type }
+
+ConstructorInvocation { type !call ArgumentList }
+
+DelegatedSuperType { type !by ckw<"by"> expression }
+
+TypeConstraints { ckw<"where"> TypeConstraint ("," TypeConstraint)* }
+
+TypeConstraint { TypeName ":" type }
+
+TypeParameters { TypeArgsStart TypeParameter ("," TypeParameter)* ","? TypeArgsEnd }
+
+TypeParameter { typeParameterModifier* Definition (":" type)? }
+
+typeParameterModifier { Annotation | Variance | ckw<"reified"> }
+
+Variance { kw<"in"> | ckw<"out"> }
+
+TypeAlias { Modifiers? ckw<"typealias"> Definition TypeParameters? "=" type }
+
+// ── Class bodies ──────────────────────────────────────────────────────────────
+
+// One rule for the body of a class and the body of an enum, because the two
+// differ only in what may stand at the top of them, and a parser that kept them
+// apart would have to decide which it was reading at the brace.
+ClassBody { "{" EnumEntries? classMembers "}" }
+
+classMembers { (classMember (semi classMember)* semi?)? }
+
+classMember { declaration | SecondaryConstructor | AnonymousInitializer }
+
+AnonymousInitializer { ckw<"init"> Block }
+
+SecondaryConstructor {
+  Modifiers? ckw<"constructor"> FunctionParameters ConstructorDelegation? Block?
+}
+
+ConstructorDelegation { ":" (kw<"this"> | kw<"super">) ArgumentList }
+
+// The semicolon that closes an enum's entries is the one place in Kotlin where
+// a semicolon is not optional, so it belongs to the entries rather than to the
+// members that follow them.
+// The comma after an entry may open another entry or close the list, and where
+// an annotation follows it neither reading can be ruled out until the word after
+// the annotation arrives.
+EnumEntries[@dynamicPrecedence=-1] { EnumEntry ("," ~enumTail EnumEntry)* ("," ~enumTail)? ";"? }
+
+EnumEntry { Annotation* ~annotated Definition ArgumentList? ClassBody? }
+
+// ── Functions ─────────────────────────────────────────────────────────────────
+
+FunctionDeclaration {
+  Modifiers? kw<"fun"> TypeParameters? ExtensionReceiver?
+  Definition FunctionParameters functionPart*
+}
+
+functionPart { ReturnType | TypeConstraints | Block | FunctionBody }
+
+ReturnType { ":" type }
+
+// The type an extension is declared on, written as the prefix it looks like.
+//
+// A dotted type name is greedy and would take the declared name with it, so in
+// `fun Project.configure()` both readings are left standing: `Project.configure`
+// as one type, and `Project` as a receiver with `configure` after it. Only the
+// second can go on to read a parameter list, and it is the one that survives.
+//
+// A nullable receiver is spelled by the safe call that follows it. `String?.x`
+// holds no `?` of its own to give the type, because the tokenizer reads `?.` as
+// one thing everywhere else and there is no reason for it to stop here.
+ExtensionReceiver { simpleType ("." | "?.") ~qualified }
+
+FunctionParameters { "(" (FunctionParameter ("," FunctionParameter)*)? ","? ")" }
+
+FunctionParameter { Modifiers? Definition (":" type)? DefaultValue? }
+
+FunctionBody { "=" expression }
+
+// ── Properties ────────────────────────────────────────────────────────────────
+
+PropertyDeclaration {
+  Modifiers? (kw<"val"> | kw<"var">) TypeParameters? ExtensionReceiver?
+  (variableDeclaration | MultiVariable)
+  propertyPart*
+}
+
+propertyPart { TypeConstraints | PropertyDelegate | PropertyInit | Getter | Setter }
+
+PropertyInit { "=" expression }
+
+variableDeclaration { Definition (":" type ~parenDecl)? }
+
+// `val (a, b) = pair` takes the pair apart, and each name in the brackets may
+// carry a type of its own.
+MultiVariable { "(" variableDeclaration ("," variableDeclaration)* ","? ")" }
+
+PropertyDelegate { ckw<"by"> expression }
+
+Getter[@dynamicPrecedence=1] { Modifiers? ckw<"get"> accessorTail? }
+
+Setter[@dynamicPrecedence=1] { Modifiers? ckw<"set"> accessorTail? }
+
+// An accessor that writes its brackets writes its body too. Leaving the body
+// optional would put `get() = x` and a property initialised to `x` after a bare
+// getter in the same shape.
+accessorTail { AccessorParameters ReturnType? (Block | FunctionBody) }
+
+AccessorParameters { "(" (SetterParameter ","?)? ")" }
+
+SetterParameter { Modifiers? Definition (":" type)? }
+
+// ── Annotations ───────────────────────────────────────────────────────────────
+
+// `@Foo`, `@field:Foo`, and the `@[Foo Bar]` that puts several on one target.
+Annotation { "@" useSiteTarget? annotationTarget }
+
+annotationTarget { annotationBody | "[" annotationBody+ "]" }
+
+useSiteTarget {
+  (ckw<"field"> | ckw<"property"> | ckw<"get"> | ckw<"set"> | ckw<"receiver"> |
+   ckw<"param"> | ckw<"setparam"> | ckw<"delegate">) ":"
+}
+
+annotationBody { AnnotationName !call ArgumentList | AnnotationName }
+
+AnnotationName { nameSegment (!member "." nameSegment)* TypeArguments? }
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type {
+  simpleType |
+  NullableType |
+  DefinitelyNotNull |
+  FunctionType |
+  ParenthesizedType |
+  AnnotatedType
+}
+
+simpleType { typeSegment | GenericType | ScopedType }
+
+typeSegment { TypeName | ConstantName | PackageName | BacktickName }
+
+ScopedType { simpleType "." ~qualified typeSegment }
+
+GenericType { simpleType !typeArgs TypeArguments }
+
+TypeArguments { TypeArgsStart typeArgument ("," typeArgument)* ","? TypeArgsEnd }
+
+// A type argument may be starred, and may carry the variance its declaration
+// left out.
+typeArgument { Variance? type | Star }
+
+NullableType { type !typeNullable "?" }
+
+// A parenthesised type and the single parameter of a function type are written
+// the same way and told apart by what follows the bracket, which is one token
+// further than the parser looks. The marker keeps both readings alive until the
+// arrow arrives or does not.
+// `T & Any` is how a generic parameter is said to be not null whatever it was
+// declared as. Nothing else in Kotlin writes an ampersand between two types.
+DefinitelyNotNull { simpleType !typeNullable "&" typeSegment }
+
+ParenthesizedType { "(" type ~parenType ")" }
+
+// `(A) -> B`, and the `A.() -> B` that a lambda with a receiver is given.
+FunctionType {
+  ckw<"suspend">? (simpleType !typeMember ("." | "?."))? FunctionTypeParameters
+  !typeFunction "->" type
+}
+
+FunctionTypeParameters {
+  "(" (functionTypeParameter ("," functionTypeParameter)*)? ","? ")"
+}
+
+functionTypeParameter { NamedParameterType | type ~parenType }
+
+// `(a: Int) -> B` names its parameter the same way `val (a: Int)` names the
+// first half of a destructuring, and only the arrow that may follow says which
+// was written. The marker keeps both until it arrives.
+NamedParameterType { Definition ":" type ~parenDecl }
+
+// One annotation at a time, wrapping the type that follows it. Written as a
+// list it would be a repetition inside a repetition, and the parser would have
+// no way to say where one list ended and the next began.
+AnnotatedType { Annotation type }
+
+// ── Expressions ───────────────────────────────────────────────────────────────
+
+expression {
+  baseExpression |
+  AssignmentExpression |
+  BinaryExpression |
+  InfixCall |
+  UnaryExpression |
+  PostfixExpression |
+  RangeExpression |
+  ElvisExpression |
+  IsExpression |
+  InExpression |
+  AsExpression |
+  SpreadExpression |
+  JumpExpression
+}
+
+baseExpression {
+  literal |
+  Identifier |
+  TypeName |
+  ConstantName |
+  BacktickName |
+  kw<"this"> |
+  kw<"super"> |
+  LabeledThis |
+  ParenthesizedExpression |
+  MemberAccess |
+  CallableReference |
+  Call |
+  IndexedAccess |
+  NotNullExpression |
+  Lambda |
+  ObjectLiteral |
+  IfExpression |
+  WhenExpression |
+  TryExpression |
+  CollectionLiteral
+}
+
+literal {
+  IntegerLiteral |
+  FloatLiteral |
+  CharacterLiteral |
+  String |
+  RawString |
+  DollarString |
+  Boolean |
+  kw<"null">
+}
+
+Boolean { @specialize[@name=Boolean]<identifier, "true" | "false"> }
+
+ParenthesizedExpression { "(" expression ")" }
+
+// `this@Outer` names which of the enclosing receivers is meant.
+LabeledThis { (kw<"this"> | kw<"super">) !postfix "@" anyName }
+
+MemberAccess { baseExpression !member ("." | "?.") memberName }
+
+memberName { PropertyName | TypeName | ConstantName | BacktickName | kw<"this"> | kw<"class"> }
+
+// `String::length`, `::foo` and `Foo::class`, which is what Kotlin writes where
+// another language would reflect.
+CallableReference {
+  baseExpression TypeArguments? !postfix "::" memberName |
+  "::" memberName
+}
+
+Call { baseExpression !call callTail }
+
+// `f()`, `f<T>()`, `f<T> { }` and the `f { }` that hangs a lambda off whatever
+// stands to its left. The last is written as a turn of its own so that the
+// parser never has to decide, at the closing bracket of a call, whether a brace
+// is coming.
+callTail { TypeArguments? ArgumentList | TypeArguments TrailingLambda | TrailingLambda }
+
+ArgumentList { "(" (Argument ("," Argument)*)? ","? ")" }
+
+// A named argument writes the parameter it fills in front of the value.
+Argument { (ArgumentName "=")? Annotation* ~annotated expression }
+
+ArgumentName[@dynamicPrecedence=1] { identifier ~name | backtickIdentifier ~name }
+
+// A lambda that follows the closing parenthesis of a call rather than standing
+// inside it, which is how every builder and every `forEach` in Kotlin is
+// written.
+TrailingLambda { Lambda }
+
+IndexedAccess { baseExpression !call "[" (expression ("," expression)*)? ","? "]" }
+
+CollectionLiteral { "[" (expression ("," expression)*)? ","? "]" }
+
+// A lambda's parameters and its body are told apart by the arrow, and either
+// may be missing: `{ it * 2 }` writes no parameters and `{ }` writes no body.
+Lambda { "{" (LambdaParameters? "->")? statements "}" ~braces }
+
+LambdaParameters { lambdaParameter ("," lambdaParameter)* ","? }
+
+lambdaParameter { variableDeclaration | MultiVariable }
+
+// `object : Runnable { ... }` builds a value and its class in one expression.
+ObjectLiteral { kw<"object"> DelegationSpecifiers? ClassBody }
+
+// ── Control flow ──────────────────────────────────────────────────────────────
+
+// `if`, `when` and `try` are expressions in Kotlin rather than statements, which
+// is why `val x = if (a) 1 else 2` needs no ternary operator. A loop is not, and
+// is a statement above.
+IfExpression {
+  kw<"if"> "(" expression ")" controlBody (!else kw<"else"> controlBody)?
+}
+
+// `when` with a subject tests every branch against it; `when` without one reads
+// each branch as a condition of its own.
+WhenExpression { ckw<"when"> WhenSubject? "{" (WhenEntry semi?)* "}" }
+
+WhenSubject { "(" (kw<"val"> variableDeclaration "=")? expression ")" }
+
+WhenEntry {
+  whenCondition ("," whenCondition)* ","? "->" controlBody |
+  kw<"else"> "->" controlBody
+}
+
+whenCondition { RangeTest | TypeTest | expression }
+
+RangeTest { (kw<"in"> | NotIn) expression }
+
+TypeTest { (kw<"is"> | NotIs) type }
+
+TryExpression { kw<"try"> Block CatchBlock* FinallyBlock? }
+
+CatchBlock { ckw<"catch"> "(" Annotation* Definition ":" type ","? ")" Block }
+
+FinallyBlock { ckw<"finally"> Block }
+
+ForStatement {
+  kw<"for"> "(" Annotation* (variableDeclaration | MultiVariable)
+  kw<"in"> expression ")" controlBody
+}
+
+WhileStatement { kw<"while"> "(" expression ")" controlBody }
+
+DoWhileStatement { ckw<"do"> controlBody kw<"while"> "(" expression ")" }
+
+// `return@map value` names the lambda it leaves, and `break@loop` the loop.
+// All four are expressions of the type Kotlin calls Nothing, which is what lets
+// `?: throw` and `?: return null` be written where a value belongs.
+JumpExpression {
+  kw<"return"> (noSemi returnTail)? |
+  (kw<"break"> | kw<"continue">) (noSemi ReturnLabel)? |
+  ckw<"throw"> expression
+}
+
+// The label and the value both stand behind the same marker, so that the parser
+// reaches one state holding both rather than two it has to choose between at the
+// `@`.
+returnTail { ReturnLabel (noSemi expression)? | expression }
+
+ReturnLabel { !postfix "@" anyName }
+
+// ── Operators ─────────────────────────────────────────────────────────────────
+
+AssignmentExpression { expression !assign ("=" | AssignOp) expression }
+
+BinaryExpression {
+  expression !times (Star | ArithOp<"/" | "%">) expression |
+  expression !plus ArithOp<"+" | "-"> expression |
+  expression !compare CompareOp<LessOp | GreaterOp | "<=" | ">="> expression |
+  expression !equal CompareOp<"==" | "!=" | "===" | "!=="> expression |
+  expression !and LogicOp<"&&"> expression |
+  expression !or LogicOp<"||"> expression
+}
+
+// Any function declared `infix` may be written between its arguments, so a bare
+// name standing between two expressions is a call. tokens.ts is what keeps the
+// first word of the next line from being read as one.
+InfixCall[@dynamicPrecedence=-1] { expression !infix InfixName expression }
+
+InfixName { identifier | backtickIdentifier }
+
+RangeExpression { expression !range (".." | "..<") expression }
+
+ElvisExpression { expression !elvis "?:" expression }
+
+IsExpression { expression !isIn (kw<"is"> | NotIs) type }
+
+InExpression { expression !isIn (kw<"in"> | NotIn) expression }
+
+AsExpression { expression !as (kw<"as"> | AsSafe) type }
+
+UnaryExpression { (ArithOp<"+" | "-"> | LogicOp<"!"> | UpdateOp) !prefix expression }
+
+PostfixExpression { expression !postfix UpdateOp }
+
+// `job!!.cancel()` hangs a member access off an assertion, so the assertion
+// belongs among the expressions one can hang off rather than among the ones one
+// cannot.
+NotNullExpression { baseExpression !postfix NotNullAssert }
+
+// The token is given a name of its own because a highlighter cannot select a
+// node called `!!`: an exclamation mark means something else in that language.
+NotNullAssert { "!!" }
+
+SpreadExpression { Star !spread expression }
+
+// `*` is multiplication, a star projection and the spread that hands an array
+// to a `vararg`, and it is one token in all three.
+Star { "*" }
+
+// `!in` and `!is` are two tokens with nothing meant to stand between them.
+// Writing each as one would take the `!` away from every negation, because a
+// tokenizer reading the longest match would swallow the front of `!invalid`.
+NotIn { LogicOp<"!"> kw<"in"> }
+
+NotIs { LogicOp<"!"> kw<"is"> }
+
+AsSafe { kw<"as"> "?" }
+
+// ── Names ─────────────────────────────────────────────────────────────────────
+
+// Kotlin's style guide spells a type `Foo`, a constant `FOO_BAR` and everything
+// else `foo`, and this parser takes it at its word. The shapes are separate
+// tokens rather than one identifier the grammar sorts out afterwards, so a name
+// is coloured by its spelling without anything having to resolve it.
+
+// The marker on every one of them says the same thing: a word on its own is
+// not yet any of these. `f(x` is an argument until an `=` makes it the name of
+// one, and `{ (a` is a value until an arrow makes it a parameter. Both readings
+// are kept until something later settles which was meant.
+Identifier { identifier ~name }
+
+PropertyName { identifier ~name }
+
+TypeName { capitalIdentifier ~name }
+
+ConstantName { constantIdentifier ~name }
+
+PackageName { identifier ~name }
+
+BacktickName { backtickIdentifier ~name }
+
+Definition {
+  identifier ~name | capitalIdentifier ~name | constantIdentifier ~name |
+  backtickIdentifier ~name
+}
+
+anyName { Identifier | TypeName | ConstantName | BacktickName }
+
+Label { anyName "@" }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+ckw<term> { @extend[@name={term}]<identifier, term> }
+
+ArithOp<expr> { expr }
+CompareOp<expr> { expr }
+LogicOp<expr> { expr }
+
+// ── Strings ───────────────────────────────────────────────────────────────────
+
+@skip {} {
+  String { StringStart (StringContent | Escape | TemplateVar | Template)* StringEnd }
+
+  RawString { RawStart (RawContent | TemplateVar | Template)* RawEnd }
+}
+
+// Written outside the block above so that what stands inside a hole is skipped
+// and parsed the way any other expression is.
+Template { TemplateOpen expression "}" }
+
+// ── Tokens ────────────────────────────────────────────────────────────────────
+
+// The five tokenizers below are asked in the order they are written, and the
+// first one to read something the parser can use is the last one asked. That
+// order is the design: a comment before the division it starts with, a line
+// break before the word it ends a statement in front of, and a name only after
+// both, because a tokenizer that answered `internal` first would take every
+// statement boundary in the language with it.
+//
+// A comment is read here rather than in the token block below because Kotlin
+// nests them, and because `/` is division everywhere else.
+@external tokens comments from "./tokens" { BlockComment, DocComment }
+
+// The line break that ended a statement, as a token of no width. Also in front
+// of the token block, because where it fires it is the only reading.
+@external tokens insertSemicolon from "./tokens" { insertSemi }
+
+// The other half of the same answer: a marker for the places where a line break
+// would have ended the statement, so that the grammar can ask for a token that
+// only exists when one did not.
+@external tokens noSemicolon from "./tokens" { noSemi }
+
+// The three shapes of name, told apart by the case of their letters.
+//
+// Read here rather than in the token block below because Lezer settles two
+// tokens that match at one place by their declared precedence and not by their
+// length, and `FOO_BAR` and `SQLException` open the same way. A rule that
+// preferred the constant would cut the second word at `SQLE`, and one that
+// preferred the type would never find a constant at all. Reading the whole word
+// first and deciding afterwards is the only way to have both.
+// An angle bracket is a comparison or the start of a type argument list, and
+// which one it is cannot be read off the character. See `angles` in tokens.ts:
+// in a type there is nothing else it could be, and in an expression it looks
+// ahead for the bracket that closes it and for the `(` or `{` that only a
+// generic call is followed by.
+@external tokens angles from "./tokens" { TypeArgsStart, TypeArgsEnd }
+
+@external tokens names from "./tokens" {
+  identifier,
+  capitalIdentifier,
+  constantIdentifier,
+  backtickIdentifier
+}
+
+@tokens {
+  // The line break is a token of its own rather than part of the whitespace,
+  // because the context tracker in tokens.ts watches for it to know whether a
+  // statement ended.
+  spaces[@export] { $[ \t\u{b}\u{c}\u{a0}\u{feff}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]+ }
+
+  newline[@export] { $[\r\n\u{2028}\u{2029}] }
+
+  Shebang { "#!" ![\n]* }
+
+  LineComment[isolate] { "//" ![\n]* }
+
+  digits { @digit ("_"* @digit)* }
+
+  hexDigits { $[0-9a-fA-F] ("_"* $[0-9a-fA-F])* }
+
+  IntegerLiteral {
+    (digits | ("0x" | "0X") hexDigits | ("0b" | "0B") $[01] ("_"* $[01])*)
+    $[uU]? "L"?
+  }
+
+  exponent { $[eE] ("+" | "-")? digits }
+
+  FloatLiteral {
+    digits "." digits exponent? $[fF]? |
+    digits exponent $[fF]? |
+    digits $[fF]
+  }
+
+  @precedence { FloatLiteral, IntegerLiteral }
+
+  CharacterLiteral { "'" (![\\'\n] | "\\" ![\n] $[0-9a-fA-F]*) "'" }
+
+  UpdateOp { "++" | "--" }
+
+  AssignOp { ("+" | "-" | "*" | "/" | "%") "=" }
+
+  // `<` and `>` are named because tokens.ts asks the parser whether either can
+  // be shifted, which is how it tells a comparison from a type argument list.
+  LessOp { "<" }
+
+  GreaterOp { ">" }
+
+  "->" "::" "..<" ".." "?:" "?." "?" "." "@" "*" "!!" "=" "&"
+  ":" ";" "," "(" ")" "[" "]" "{" "}"
+  "+" "-" "/" "%" "!"
+  "==" "!=" "===" "!==" "<=" ">=" "&&" "||"
+
+  @precedence { FloatLiteral, "..<", "..", "." }
+  @precedence { "->", "-" }
+  @precedence { AssignOp, UpdateOp, "*", "+", "-", "/", "%" }
+  @precedence { "!!", "!==", "!=", "!" }
+  @precedence { "===", "==", "=" }
+  @precedence { "?:", "?.", "?" }
+  @precedence { "::", ":" }
+  @precedence { "<=", LessOp }
+  @precedence { ">=", GreaterOp }
+  @precedence { Shebang, LineComment, AssignOp, "/" }
+}
+
+// A right shift is spelled `shr` in Kotlin and a left shift `shl`, both of them
+// ordinary infix functions, so nothing here has to take `>>` apart to keep
+// `List<Map<K, V>>` closing.
+
+@external tokens strings from "./tokens" {
+  StringStart,
+  StringContent,
+  StringEnd,
+  RawStart,
+  RawContent,
+  RawEnd,
+  Escape,
+  TemplateVar,
+  TemplateOpen,
+  DollarString
+}
+
+@context trackNewline from "./tokens"
+
+semi { ";" | insertSemi }
+
+@detectDelim

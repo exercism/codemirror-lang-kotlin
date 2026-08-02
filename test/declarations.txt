@@ -1,0 +1,170 @@
+# A file header and a data class
+
+package com.codincod.greeting
+
+import kotlin.math.max
+import kotlin.collections.*
+
+data class Greeter(val name: String, private var count: Int = 0) {
+    fun greet(): String = "Hello, $name!"
+}
+
+==>
+
+SourceFile(PackageHeader(package, PackageName, ".", PackageName, ".", PackageName),
+  ImportHeader(import, PackageName, ".", PackageName, ".", PackageName), ImportHeader(import,
+    PackageName, ".", PackageName, ".", Star("*")), ClassDeclaration(Modifiers(Modifier(data)),
+    class, Definition, PrimaryConstructor(ClassParameters("(", ClassParameter(val,
+            Definition, ":", TypeName), ",", ClassParameter(Modifiers(Modifier(private)),
+            var, Definition, ":", TypeName, DefaultValue("=", IntegerLiteral)),
+          ")")), ClassBody("{", FunctionDeclaration(fun, Definition, FunctionParameters("(",
+            ")"), ReturnType(":", TypeName), FunctionBody("=", String(StringStart,
+            StringContent, TemplateVar, StringContent, StringEnd))), "}")))
+
+# Interface, object and companion
+
+interface Greeter {
+    val name: String
+    fun greet()
+}
+
+object Registry : Greeter {
+    override val name = "registry"
+    override fun greet() { }
+}
+
+class Box {
+    companion object Factory {
+        fun empty() = Box()
+    }
+}
+
+==>
+
+SourceFile(ClassDeclaration(interface, Definition, ClassBody("{", PropertyDeclaration(val,
+        Definition, ":", TypeName), FunctionDeclaration(fun, Definition, FunctionParameters("(",
+            ")")), "}")), ObjectDeclaration(object, Definition, DelegationSpecifiers(":",
+      TypeName), ClassBody("{", PropertyDeclaration(Modifiers(Modifier(override)),
+        val, Definition, PropertyInit("=", String(StringStart, StringContent,
+            StringEnd))), FunctionDeclaration(Modifiers(Modifier(override)), fun,
+        Definition, FunctionParameters("(", ")"), Block("{", "}")), "}")), ClassDeclaration(class,
+    Definition, ClassBody("{", ObjectDeclaration(Modifiers(Modifier(companion)),
+        object, Definition, ClassBody("{", FunctionDeclaration(fun, Definition,
+            FunctionParameters("(", ")"), FunctionBody("=", Call(TypeName, ArgumentList("(",
+                ")")))), "}")), "}")))
+
+# Enum and sealed hierarchy
+
+enum class Suit(val symbol: Char) {
+    HEARTS('h'),
+    SPADES('s');
+
+    fun red() = this == HEARTS
+}
+
+sealed class Result {
+    data class Ok(val value: Int) : Result()
+    object Failed : Result()
+}
+
+==>
+
+SourceFile(ClassDeclaration(Modifiers(Modifier(enum)), class, Definition, PrimaryConstructor(ClassParameters("(",
+          ClassParameter(val, Definition, ":", TypeName), ")")), ClassBody("{",
+      EnumEntries(EnumEntry(Definition, ArgumentList("(", Argument(CharacterLiteral),
+              ")")), ",", EnumEntry(Definition, ArgumentList("(", Argument(CharacterLiteral),
+              ")")), ";"), FunctionDeclaration(fun, Definition, FunctionParameters("(",
+            ")"), FunctionBody("=", BinaryExpression(this, CompareOp("=="), ConstantName))),
+      "}")), ClassDeclaration(Modifiers(Modifier(sealed)), class, Definition,
+    ClassBody("{", ClassDeclaration(Modifiers(Modifier(data)), class, Definition,
+        PrimaryConstructor(ClassParameters("(", ClassParameter(val, Definition,
+                ":", TypeName), ")")), DelegationSpecifiers(":", ConstructorInvocation(TypeName,
+            ArgumentList("(", ")")))), ObjectDeclaration(object, Definition, DelegationSpecifiers(":",
+          ConstructorInvocation(TypeName, ArgumentList("(", ")")))), "}")))
+
+# Generics, variance and a where clause
+
+class Cache<in K, out V>(private val store: MutableMap<K, V>)
+
+fun <T> firstOrNone(xs: List<T>): T? where T : Comparable<T>, T : Any = xs.firstOrNull()
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, TypeParameters(TypeArgsStart, TypeParameter(Variance(in),
+        Definition), ",", TypeParameter(Variance(out), Definition), TypeArgsEnd),
+    PrimaryConstructor(ClassParameters("(", ClassParameter(Modifiers(Modifier(private)),
+            val, Definition, ":", GenericType(TypeName, TypeArguments(TypeArgsStart,
+                TypeName, ",", TypeName, TypeArgsEnd))), ")"))), FunctionDeclaration(fun,
+    TypeParameters(TypeArgsStart, TypeParameter(Definition), TypeArgsEnd), Definition,
+    FunctionParameters("(", FunctionParameter(Definition, ":", GenericType(TypeName,
+            TypeArguments(TypeArgsStart, TypeName, TypeArgsEnd))), ")"), ReturnType(":",
+      NullableType(TypeName, "?")), TypeConstraints(where, TypeConstraint(TypeName,
+        ":", GenericType(TypeName, TypeArguments(TypeArgsStart, TypeName, TypeArgsEnd))),
+      ",", TypeConstraint(TypeName, ":", TypeName)), FunctionBody("=", Call(MemberAccess(Identifier,
+          ".", PropertyName), ArgumentList("(", ")")))))
+
+# Annotations, typealias and a property with accessors
+
+@file:JvmName("Utils")
+
+typealias Handler = (Int) -> Unit
+
+@Deprecated("use greet")
+@JvmStatic
+private const val MAX_SIZE = 100
+
+class Counter {
+    var value: Int = 0
+        private set
+
+    val doubled: Int
+        get() = value * 2
+
+    val lazily: String by lazy { "x" }
+}
+
+==>
+
+SourceFile(FileAnnotation("@", file, ":", AnnotationName(TypeName), ArgumentList("(",
+        Argument(String(StringStart, StringContent, StringEnd)), ")")), TypeAlias(typealias,
+    Definition, "=", FunctionType(FunctionTypeParameters("(", TypeName, ")"),
+      "->", TypeName)), PropertyDeclaration(Modifiers(Annotation("@", AnnotationName(TypeName),
+        ArgumentList("(", Argument(String(StringStart, StringContent, StringEnd)),
+            ")")), Annotation("@", AnnotationName(TypeName)), Modifier(private),
+      Modifier(const)), val, Definition, PropertyInit("=", IntegerLiteral)), ClassDeclaration(class,
+    Definition, ClassBody("{", PropertyDeclaration(var, Definition, ":", TypeName,
+        PropertyInit("=", IntegerLiteral), Setter(Modifiers(Modifier(private)),
+          set)), PropertyDeclaration(val, Definition, ":", TypeName, Getter(get,
+          AccessorParameters("(", ")"), FunctionBody("=", BinaryExpression(Identifier,
+              Star("*"), IntegerLiteral)))), PropertyDeclaration(val, Definition,
+        ":", TypeName, PropertyDelegate(by, Call(Identifier, TrailingLambda(Lambda("{",
+                ExpressionStatement(String(StringStart, StringContent, StringEnd)),
+                "}"))))), "}")))
+
+# Extension functions and receivers
+
+fun String.shout(): String = uppercase()
+
+fun <T> List<T>.second(): T = this[1]
+
+val Int.squared: Int
+    get() = this * this
+
+fun StringBuilder.build(body: StringBuilder.() -> Unit) { body() }
+
+==>
+
+SourceFile(FunctionDeclaration(fun, ExtensionReceiver(TypeName, "."), Definition,
+    FunctionParameters("(", ")"), ReturnType(":", TypeName), FunctionBody("=",
+      Call(Identifier, ArgumentList("(", ")")))), FunctionDeclaration(fun, TypeParameters(TypeArgsStart,
+      TypeParameter(Definition), TypeArgsEnd), ExtensionReceiver(GenericType(TypeName,
+        TypeArguments(TypeArgsStart, TypeName, TypeArgsEnd)), "."), Definition,
+    FunctionParameters("(", ")"), ReturnType(":", TypeName), FunctionBody("=",
+      IndexedAccess(this, "[", IntegerLiteral, "]"))), PropertyDeclaration(val,
+    ExtensionReceiver(TypeName, "."), Definition, ":", TypeName, Getter(get, AccessorParameters("(",
+          ")"), FunctionBody("=", BinaryExpression(this, Star("*"), this)))),
+  FunctionDeclaration(fun, ExtensionReceiver(TypeName, "."), Definition, FunctionParameters("(",
+        FunctionParameter(Definition, ":", FunctionType(TypeName, ".", FunctionTypeParameters("(",
+                ")"), "->", TypeName)), ")"), Block("{", ExpressionStatement(Call(Identifier,
+          ArgumentList("(", ")"))), "}")))
+

@@ -1,0 +1,183 @@
+# Every kind of string
+
+fun f() {
+    val plain = "a\tb"
+    val templated = "hi $name, you are ${age + 1}"
+    val raw = """{ "json": true }"""
+    val dollars = $$"""a $ b $${x}"""
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", ")"),
+    Block("{", PropertyDeclaration(val, Definition, PropertyInit("=", String(StringStart,
+            StringContent, Escape, StringContent, StringEnd))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", String(StringStart, StringContent, TemplateVar,
+            StringContent, Template(TemplateOpen, BinaryExpression(Identifier,
+                ArithOp("+"), IntegerLiteral), "}"), StringEnd))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", RawString(RawStart, RawContent, RawEnd))),
+      PropertyDeclaration(val, Definition, PropertyInit("=", DollarString)), "}")))
+
+# Literals
+
+fun f() {
+    val n = 1_000_000
+    val hex = 0xCAFE_BABEL
+    val bin = 0b1010
+    val d = 1.5e3
+    val fl = 2.5f
+    val c = '\n'
+    val b = true
+    val nothing = null
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", ")"),
+    Block("{", PropertyDeclaration(val, Definition, PropertyInit("=", IntegerLiteral)),
+      PropertyDeclaration(val, Definition, PropertyInit("=", IntegerLiteral)),
+      PropertyDeclaration(val, Definition, PropertyInit("=", IntegerLiteral)),
+      PropertyDeclaration(val, Definition, PropertyInit("=", FloatLiteral)), PropertyDeclaration(val,
+        Definition, PropertyInit("=", FloatLiteral)), PropertyDeclaration(val,
+        Definition, PropertyInit("=", CharacterLiteral)), PropertyDeclaration(val,
+        Definition, PropertyInit("=", Boolean(Boolean))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", null)), "}")))
+
+# Operators, ranges and null handling
+
+fun f(a: Int?, b: Int) {
+    val sum = a?.plus(b) ?: 0
+    val range = 1..10 step 2
+    val half = 0 until b
+    val forced = a!! + b
+    val chained = a?.let { it * 2 }?.toString()
+    val logic = a != null && b > 0 || !flag
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", NullableType(TypeName, "?")), ",", FunctionParameter(Definition,
+          ":", TypeName), ")"), Block("{", PropertyDeclaration(val, Definition,
+        PropertyInit("=", ElvisExpression(Call(MemberAccess(Identifier, "?.",
+                PropertyName), ArgumentList("(", Argument(Identifier), ")")),
+            "?:", IntegerLiteral))), PropertyDeclaration(val, Definition, PropertyInit("=",
+          InfixCall(RangeExpression(IntegerLiteral, "..", IntegerLiteral), InfixName,
+            IntegerLiteral))), PropertyDeclaration(val, Definition, PropertyInit("=",
+          InfixCall(IntegerLiteral, InfixName, Identifier))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", BinaryExpression(NotNullExpression(Identifier,
+              NotNullAssert("!!")), ArithOp("+"), Identifier))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", Call(MemberAccess(Call(MemberAccess(Identifier,
+                "?.", PropertyName), TrailingLambda(Lambda("{", ExpressionStatement(BinaryExpression(Identifier,
+                Star("*"), IntegerLiteral)), "}"))), "?.", PropertyName), ArgumentList("(",
+                ")")))), PropertyDeclaration(val, Definition, PropertyInit("=",
+          BinaryExpression(BinaryExpression(BinaryExpression(Identifier, CompareOp("!="),
+                null), LogicOp("&&"), BinaryExpression(Identifier, CompareOp(GreaterOp),
+                IntegerLiteral)), LogicOp("||"), UnaryExpression(LogicOp("!"),
+              Identifier)))), "}")))
+
+# Lambdas, references and trailing arguments
+
+fun f(xs: List<Int>) {
+    xs.filter { it > 0 }
+        .map(::square)
+        .forEach { n -> println(n) }
+    val byLength = compareBy(String::length)
+    val handler: (Int, Int) -> Int = { a, b -> a + b }
+    run(block = { println("x") })
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", GenericType(TypeName, TypeArguments(TypeArgsStart, TypeName, TypeArgsEnd))),
+        ")"), Block("{", ExpressionStatement(Call(MemberAccess(Call(MemberAccess(Call(MemberAccess(Identifier,
+                ".", PropertyName), TrailingLambda(Lambda("{", ExpressionStatement(BinaryExpression(Identifier,
+                CompareOp(GreaterOp), IntegerLiteral)), "}"))), ".", PropertyName),
+              ArgumentList("(", Argument(CallableReference("::", PropertyName)),
+                ")")), ".", PropertyName), TrailingLambda(Lambda("{", LambdaParameters(Definition),
+              "->", ExpressionStatement(Call(Identifier, ArgumentList("(", Argument(Identifier),
+                ")"))), "}")))), PropertyDeclaration(val, Definition, PropertyInit("=",
+          Call(Identifier, ArgumentList("(", Argument(CallableReference(TypeName,
+                "::", PropertyName)), ")")))), PropertyDeclaration(val, Definition,
+        ":", FunctionType(FunctionTypeParameters("(", TypeName, ",", TypeName,
+              ")"), "->", TypeName), PropertyInit("=", Lambda("{", LambdaParameters(Definition,
+              ",", Definition), "->", ExpressionStatement(BinaryExpression(Identifier,
+                ArithOp("+"), Identifier)), "}"))), ExpressionStatement(Call(Identifier,
+          ArgumentList("(", Argument(ArgumentName, "=", Lambda("{", ExpressionStatement(Call(Identifier,
+                ArgumentList("(", Argument(String(StringStart, StringContent,
+                StringEnd)), ")"))), "}")), ")"))), "}")))
+
+# when, if and try as expressions
+
+fun classify(n: Int): String = when {
+    n < 0 -> "negative"
+    n == 0 -> "zero"
+    else -> "positive"
+}
+
+fun name(s: Suit) = when (s) {
+    Suit.HEARTS, Suit.SPADES -> "black"
+    in listOf(Suit.CLUBS) -> "club"
+    is Suit -> "suit"
+    else -> "?"
+}
+
+val v = if (a) 1 else 2
+val parsed = try { s.toInt() } catch (e: NumberFormatException) { 0 }
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", TypeName), ")"), ReturnType(":", TypeName), FunctionBody("=", WhenExpression(when,
+        "{", WhenEntry(BinaryExpression(Identifier, CompareOp(LessOp), IntegerLiteral),
+          "->", ExpressionStatement(String(StringStart, StringContent, StringEnd))),
+        WhenEntry(BinaryExpression(Identifier, CompareOp("=="), IntegerLiteral),
+          "->", ExpressionStatement(String(StringStart, StringContent, StringEnd))),
+        WhenEntry(else, "->", ExpressionStatement(String(StringStart, StringContent,
+              StringEnd))), "}"))), FunctionDeclaration(fun, Definition, FunctionParameters("(",
+        FunctionParameter(Definition, ":", TypeName), ")"), FunctionBody("=",
+      WhenExpression(when, WhenSubject("(", Identifier, ")"), "{", WhenEntry(MemberAccess(TypeName,
+            ".", ConstantName), ",", MemberAccess(TypeName, ".", ConstantName),
+          "->", ExpressionStatement(String(StringStart, StringContent, StringEnd))),
+        WhenEntry(RangeTest(in, Call(Identifier, ArgumentList("(", Argument(MemberAccess(TypeName,
+                ".", ConstantName)), ")"))), "->", ExpressionStatement(String(StringStart,
+              StringContent, StringEnd))), WhenEntry(TypeTest(is, TypeName), "->",
+          ExpressionStatement(String(StringStart, StringContent, StringEnd))),
+        WhenEntry(else, "->", ExpressionStatement(String(StringStart, StringContent,
+              StringEnd))), "}"))), PropertyDeclaration(val, Definition, PropertyInit("=",
+      IfExpression(if, "(", Identifier, ")", ExpressionStatement(IntegerLiteral),
+        else, ExpressionStatement(IntegerLiteral)))), PropertyDeclaration(val,
+    Definition, PropertyInit("=", TryExpression(try, Block("{", ExpressionStatement(Call(MemberAccess(Identifier,
+                ".", PropertyName), ArgumentList("(", ")"))), "}"), CatchBlock(catch,
+          "(", Definition, ":", TypeName, ")", Block("{", ExpressionStatement(IntegerLiteral),
+            "}"))))))
+
+# Type checks, casts and object expressions
+
+fun f(x: Any) {
+    if (x is String) println(x.length)
+    if (x !is Int) return
+    val s = x as? String
+    val t = x as String
+    val listener = object : Runnable {
+        override fun run() { }
+    }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", TypeName), ")"), Block("{", ExpressionStatement(IfExpression(if,
+          "(", IsExpression(Identifier, is, TypeName), ")", ExpressionStatement(Call(Identifier,
+              ArgumentList("(", Argument(MemberAccess(Identifier, ".", PropertyName)),
+                ")"))))), ExpressionStatement(IfExpression(if, "(", IsExpression(Identifier,
+              NotIs(LogicOp("!"), is), TypeName), ")", ExpressionStatement(JumpExpression(return)))),
+      PropertyDeclaration(val, Definition, PropertyInit("=", AsExpression(Identifier,
+            AsSafe(as, "?"), TypeName))), PropertyDeclaration(val, Definition,
+        PropertyInit("=", AsExpression(Identifier, as, TypeName))), PropertyDeclaration(val,
+        Definition, PropertyInit("=", ObjectLiteral(object, DelegationSpecifiers(":",
+              TypeName), ClassBody("{", FunctionDeclaration(Modifiers(Modifier(override)),
+                fun, Definition, FunctionParameters("(", ")"), Block("{", "}")),
+              "}")))), "}")))
+

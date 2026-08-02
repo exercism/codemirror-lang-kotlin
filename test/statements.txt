@@ -1,0 +1,159 @@
+# A newline ends a statement
+
+fun f() {
+    val a = 1
+    val b = 2
+    println(a + b)
+    val long = a +
+        b
+    val chained = listOf(1)
+        .map { it }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", ")"),
+    Block("{", PropertyDeclaration(val, Definition, PropertyInit("=", IntegerLiteral)),
+      PropertyDeclaration(val, Definition, PropertyInit("=", IntegerLiteral)),
+      ExpressionStatement(Call(Identifier, ArgumentList("(", Argument(BinaryExpression(Identifier,
+                ArithOp("+"), Identifier)), ")"))), PropertyDeclaration(val, Definition,
+        PropertyInit("=", BinaryExpression(Identifier, ArithOp("+"), Identifier))),
+      PropertyDeclaration(val, Definition, PropertyInit("=", Call(MemberAccess(Call(Identifier,
+                ArgumentList("(", Argument(IntegerLiteral), ")")), ".", PropertyName),
+            TrailingLambda(Lambda("{", ExpressionStatement(Identifier), "}"))))),
+      "}")))
+
+# Loops and labels
+
+fun f(xs: List<Int>) {
+    for (x in xs) println(x)
+    for ((i, v) in xs.withIndex()) { }
+    while (true) { break }
+    do { continue } while (false)
+    outer@ for (x in xs) {
+        for (y in xs) if (y == x) break@outer
+    }
+    xs.forEach { if (it < 0) return@forEach }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", GenericType(TypeName, TypeArguments(TypeArgsStart, TypeName, TypeArgsEnd))),
+        ")"), Block("{", ForStatement(for, "(", Definition, in, Identifier, ")",
+        ExpressionStatement(Call(Identifier, ArgumentList("(", Argument(Identifier),
+                ")")))), ForStatement(for, "(", MultiVariable("(", Definition,
+              ",", Definition, ")"), in, Call(MemberAccess(Identifier, ".", PropertyName),
+            ArgumentList("(", ")")), ")", Block("{", "}")), WhileStatement(while,
+        "(", Boolean(Boolean), ")", Block("{", ExpressionStatement(JumpExpression(break)),
+          "}")), DoWhileStatement(do, Block("{", ExpressionStatement(JumpExpression(continue)),
+          "}"), while, "(", Boolean(Boolean), ")"), LabeledStatement(Label(Identifier,
+          "@"), ForStatement(for, "(", Definition, in, Identifier, ")", Block("{",
+            ForStatement(for, "(", Definition, in, Identifier, ")", ExpressionStatement(IfExpression(if,
+                "(", BinaryExpression(Identifier, CompareOp("=="), Identifier),
+                ")", ExpressionStatement(JumpExpression(break, ReturnLabel("@",
+                Identifier)))))), "}"))), ExpressionStatement(Call(MemberAccess(Identifier,
+            ".", PropertyName), TrailingLambda(Lambda("{", ExpressionStatement(IfExpression(if,
+                "(", BinaryExpression(Identifier, CompareOp(LessOp), IntegerLiteral),
+                ")", ExpressionStatement(JumpExpression(return, ReturnLabel("@",
+                Identifier))))), "}")))), "}")))
+
+# try, catch, finally and throw
+
+fun f() {
+    try {
+        risky()
+    } catch (e: IllegalStateException) {
+        log(e)
+    } catch (e: Throwable) {
+        throw RuntimeException("wrapped", e)
+    } finally {
+        close()
+    }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", ")"),
+    Block("{", ExpressionStatement(TryExpression(try, Block("{", ExpressionStatement(Call(Identifier,
+                ArgumentList("(", ")"))), "}"), CatchBlock(catch, "(", Definition,
+              ":", TypeName, ")", Block("{", ExpressionStatement(Call(Identifier,
+                ArgumentList("(", Argument(Identifier), ")"))), "}")), CatchBlock(catch,
+            "(", Definition, ":", TypeName, ")", Block("{", ExpressionStatement(JumpExpression(throw,
+                Call(TypeName, ArgumentList("(", Argument(String(StringStart,
+                StringContent, StringEnd)), ",", Argument(Identifier), ")")))),
+              "}")), FinallyBlock(finally, Block("{", ExpressionStatement(Call(Identifier,
+                ArgumentList("(", ")"))), "}")))), "}")))
+
+# Destructuring and assignment
+
+fun f(p: Pair<Int, Int>) {
+    val (first, second) = p
+    var total = 0
+    total += first
+    total = total * second
+    arr[0] = total
+    obj.field = total
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+          ":", GenericType(TypeName, TypeArguments(TypeArgsStart, TypeName, ",",
+              TypeName, TypeArgsEnd))), ")"), Block("{", PropertyDeclaration(val,
+        MultiVariable("(", Definition, ",", Definition, ")"), PropertyInit("=",
+          Identifier)), PropertyDeclaration(var, Definition, PropertyInit("=",
+          IntegerLiteral)), ExpressionStatement(AssignmentExpression(Identifier,
+          AssignOp, Identifier)), ExpressionStatement(AssignmentExpression(Identifier,
+          "=", BinaryExpression(Identifier, Star("*"), Identifier))), ExpressionStatement(AssignmentExpression(IndexedAccess(Identifier,
+            "[", IntegerLiteral, "]"), "=", Identifier)), ExpressionStatement(AssignmentExpression(MemberAccess(Identifier,
+            ".", PropertyName), "=", Identifier)), "}")))
+
+# Local declarations and nesting
+
+fun outer() {
+    fun inner(n: Int) = n * 2
+    class Local(val n: Int)
+    val x = inner(Local(3).n)
+    if (x > 0) {
+        println(x)
+    } else if (x < 0) {
+        println(-x)
+    } else {
+        println(0)
+    }
+}
+
+==>
+
+SourceFile(FunctionDeclaration(fun, Definition, FunctionParameters("(", ")"),
+    Block("{", FunctionDeclaration(fun, Definition, FunctionParameters("(", FunctionParameter(Definition,
+              ":", TypeName), ")"), FunctionBody("=", BinaryExpression(Identifier,
+            Star("*"), IntegerLiteral))), ClassDeclaration(class, Definition,
+        PrimaryConstructor(ClassParameters("(", ClassParameter(val, Definition,
+                ":", TypeName), ")"))), PropertyDeclaration(val, Definition, PropertyInit("=",
+          Call(Identifier, ArgumentList("(", Argument(MemberAccess(Call(TypeName,
+                ArgumentList("(", Argument(IntegerLiteral), ")")), ".", PropertyName)),
+                ")")))), ExpressionStatement(IfExpression(if, "(", BinaryExpression(Identifier,
+              CompareOp(GreaterOp), IntegerLiteral), ")", Block("{", ExpressionStatement(Call(Identifier,
+                ArgumentList("(", Argument(Identifier), ")"))), "}"), else, ExpressionStatement(IfExpression(if,
+              "(", BinaryExpression(Identifier, CompareOp(LessOp), IntegerLiteral),
+                ")", Block("{", ExpressionStatement(Call(Identifier, ArgumentList("(",
+                Argument(UnaryExpression(ArithOp("-"), Identifier)), ")"))), "}"),
+              else, Block("{", ExpressionStatement(Call(Identifier, ArgumentList("(",
+                Argument(IntegerLiteral), ")"))), "}"))))), "}")))
+
+# Comments and a shebang
+
+#!/usr/bin/env kotlin
+
+// a line
+/* a block /* that nests */ still block */
+/** a doc comment */
+fun f() { }
+
+==>
+
+SourceFile(Shebang, LineComment, BlockComment, DocComment, FunctionDeclaration(fun,
+    Definition, FunctionParameters("(", ")"), Block("{", "}")))
+
