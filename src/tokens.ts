@@ -23,7 +23,9 @@ import {
   Escape,
   TemplateVar,
   TemplateOpen,
-  DollarString
+  DollarString,
+  _class,
+  _interface
 } from "./parser.terms.js"
 
 const enum Ch {
@@ -74,15 +76,41 @@ const enum Ch {
 // Whether a line break has been crossed since the last token that meant
 // anything. Whitespace and comments carry the answer forward; everything else
 // replaces it.
-export const trackNewline = new ContextTracker<boolean>({
-  start: false,
+//
+// The tracker also remembers when the last word was the name of a class. Kotlin
+// lets a primary constructor start on the line after that name, and a bracket
+// in that place opens the constructor rather than a new statement:
+//
+//     class RotationalCipher
+//         (var key: Int) {
+const enum Context {
+  None = 0,
+  Newline = 1,
+  ClassKeyword = 2,
+  ClassName = 4
+}
+
+export const trackNewline = new ContextTracker<number>({
+  start: Context.None,
   shift(context, term) {
-    return term == LineComment || term == BlockComment || term == DocComment || term == spaces
-      ? context
-      : term == newline
+    if (term == LineComment || term == BlockComment || term == DocComment || term == spaces)
+      return context
+    if (term == newline) return context | Context.Newline
+    if (term == _class || term == _interface) return Context.ClassKeyword
+    if (context == Context.ClassKeyword && isNameTerm(term)) return Context.ClassName
+    return Context.None
   },
   strict: false
 })
+
+function isNameTerm(term: number) {
+  return term == identifier || term == capitalIdentifier ||
+    term == constantIdentifier || term == backtickIdentifier
+}
+
+function crossedNewline(stack: Stack) {
+  return (stack.context & Context.Newline) != 0
+}
 
 // The tokens Kotlin allows a line break to stand in front of. Everything here
 // continues the expression above it; everything else begins a new statement.
@@ -244,7 +272,8 @@ export const insertSemicolon = new ExternalTokenizer((input: InputStream, stack:
   if (next == Ch.Slash && (input.peek(1) == Ch.Slash || input.peek(1) == Ch.Star)) return
 
   if (next == Ch.BraceR || next == Ch.EOF) return input.acceptToken(insertSemi)
-  if (!stack.context) return
+  if (!crossedNewline(stack)) return
+  if (next == Ch.ParenL && stack.context & Context.ClassName) return
   if (continuesLine(input)) return
   input.acceptToken(insertSemi)
 }, {contextual: true})
@@ -264,7 +293,7 @@ export const noSemicolon = new ExternalTokenizer((input: InputStream, stack: Sta
   if (isSpace(next)) return
   if (next == Ch.Slash && (input.peek(1) == Ch.Slash || input.peek(1) == Ch.Star)) return
   if (next == Ch.BraceR || next == Ch.Semicolon || next == Ch.EOF) return
-  if (!stack.context) input.acceptToken(noSemi)
+  if (!crossedNewline(stack)) input.acceptToken(noSemi)
 }, {contextual: true})
 
 // ── Angle brackets ────────────────────────────────────────────────────────────

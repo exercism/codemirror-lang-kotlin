@@ -168,3 +168,18 @@ SourceFile(FunctionDeclaration(fun, ExtensionReceiver(TypeName, "."), Definition
                 ")"), "->", TypeName)), ")"), Block("{", ExpressionStatement(Call(Identifier,
           ArgumentList("(", ")"))), "}")))
 
+
+# A primary constructor on the line after the class name
+
+class Box
+    (val size: Int) {
+}
+val k = Foo::class
+(1)
+
+==>
+
+SourceFile(ClassDeclaration(class, Definition, PrimaryConstructor(ClassParameters("(",
+  ClassParameter(val, Definition, ":", TypeName), ")")), ClassBody("{", "}")),
+  PropertyDeclaration(val, Definition, PropertyInit("=", CallableReference(TypeName, "::",
+    class))), ExpressionStatement(ParenthesizedExpression("(", IntegerLiteral, ")")))
