@@ -1,3 +1,22 @@
+## 0.2.0 (Exercism fork)
+
+Published as `@exercism/codemirror-lang-kotlin`.
+
+### New features
+
+Completion for the names declared in the file, offered only where each one is
+in scope, through the new `localCompletionSource`.
+
+Snippets for functions, classes, `when`, loops, `if` and `try`, exported as
+`snippets`.
+
+After a `.`, `kotlinCompletion` offers the functions called on a value and
+leaves out keywords. It offers nothing inside strings or comments.
+
+### Bug fixes
+
+A primary constructor may start on the line after the class name.
+
 ## 0.1.1 (2026-08-06)
 
 The repository link, which npm renders as a link and a browser cannot follow

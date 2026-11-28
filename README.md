@@ -1,6 +1,24 @@
-# @codincod/codemirror-lang-kotlin [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-kotlin.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-kotlin)
+# @exercism/codemirror-lang-kotlin [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-kotlin.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-kotlin)
 
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-kotlin/src/branch/master/CHANGELOG.md) ]
+This is Exercism's fork of
+[@codincod/codemirror-lang-kotlin](https://codeberg.org/reeven/codemirror-lang-kotlin),
+written by CodinCod. Exercism uses it for Kotlin in the editor on
+[exercism.org](https://exercism.org). Our changes are on the `exercism` branch,
+and the rest of this README is upstream's, apart from the sections on
+completion and the package name.
+
+The fork adds:
+
+- completion for the names declared in the file (functions, classes,
+  properties, parameters, locals, loop variables and imports), offered only
+  where each name is in scope.
+- snippets for functions, classes, `when`, loops, `if` and `try`.
+- standard library functions split into those called on their own and those
+  called after a `.`, with nothing offered inside strings or comments.
+- parsing of a primary constructor that starts on the line after the class
+  name.
+
+---
 
 This package implements Kotlin language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
@@ -23,7 +41,7 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {kotlin} from "@codincod/codemirror-lang-kotlin"
+import {kotlin} from "@exercism/codemirror-lang-kotlin"
 
 const view = new EditorView({
   parent: document.body,
@@ -34,6 +52,21 @@ const view = new EditorView({
   extensions: [basicSetup, kotlin()]
 })
 ```
+
+## Completion
+
+`kotlin()` registers two completion sources, and both are exported.
+
+- `kotlinCompletion` offers keywords, snippets, common standard library types
+  and functions. After a `.` or `?.` it offers only the functions called on a
+  value, such as `map` and `joinToString`.
+- `localCompletionSource` offers the names declared in the file. A parameter
+  is offered inside its function, a local below the line that declares it, a
+  class member anywhere in its class, and a top level declaration anywhere in
+  the file. A lambda with no parameters offers `it`.
+
+Neither source offers anything inside a string, a comment or a name being
+declared. `snippets` holds the snippets on their own.
 
 ## Coverage
 

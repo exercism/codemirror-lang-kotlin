@@ -8,7 +8,7 @@ import {
   delimitedIndent
 } from "@codemirror/language"
 import {styleTags, tags as t} from "@lezer/highlight"
-import {completeFromList, CompletionSource} from "@codemirror/autocomplete"
+import {kotlinCompletion, localCompletionSource, snippets} from "./complete"
 
 const braced = "Block ClassBody Lambda"
 
@@ -117,59 +117,13 @@ export const kotlinLanguage = LRLanguage.define({
   }
 })
 
-const keywords = (
-  "as break class continue do else false for fun if in interface is null object " +
-  "package return super this throw true try typealias val var when while " +
-  "by catch constructor delegate dynamic field file finally get import init " +
-  "param property receiver set setparam value where " +
-  "abstract actual annotation companion const crossinline data enum expect " +
-  "external final infix inline inner internal lateinit noinline open operator " +
-  "out override private protected public reified sealed suspend tailrec vararg"
-)
-  .split(" ")
-  .map(label => ({label, type: "keyword"}))
-
-// The corner of the standard library somebody reaches for without looking it
-// up, which is the half worth proposing.
-const types = [
-  "Any", "Nothing", "Unit", "Boolean", "Byte", "Short", "Int", "Long", "Float",
-  "Double", "Char", "String", "CharSequence", "Number", "Array", "IntArray",
-  "List", "MutableList", "Set", "MutableSet", "Map", "MutableMap", "Collection",
-  "Iterable", "Sequence", "Pair", "Triple", "Result", "Comparable", "Regex",
-  "Throwable", "Exception", "RuntimeException", "IllegalArgumentException",
-  "IllegalStateException", "StringBuilder", "Lazy", "Deferred", "Job", "Flow",
-  "CoroutineScope", "Duration", "Enum", "Function", "Runnable", "AutoCloseable"
-].map(label => ({label, type: "type"}))
-
-const functions = [
-  "println", "print", "readLine", "listOf", "mutableListOf", "arrayOf",
-  "setOf", "mutableSetOf", "mapOf", "mutableMapOf", "emptyList", "emptyMap",
-  "buildList", "buildString", "let", "run", "with", "apply", "also", "takeIf",
-  "takeUnless", "map", "mapNotNull", "filter", "filterNotNull", "flatMap",
-  "forEach", "fold", "reduce", "sumOf", "count", "first", "firstOrNull",
-  "last", "lastOrNull", "any", "all", "none", "find", "sorted", "sortedBy",
-  "sortedByDescending", "groupBy", "associate", "associateBy", "distinct",
-  "joinToString", "zip", "chunked", "windowed", "take", "drop", "reversed",
-  "toList", "toSet", "toMap", "toTypedArray", "toString", "toInt", "toLong",
-  "toDouble", "isEmpty", "isNotEmpty", "isNullOrEmpty", "require", "check",
-  "error", "lazy", "repeat", "runCatching", "launch", "async", "await",
-  "withContext", "delay", "coroutineScope", "flowOf", "collect", "TODO"
-].map(label => ({label, type: "function"}))
-
-/// Autocompletion for Kotlin's keywords and the parts of the standard library
-/// that are reached for often enough to be worth proposing.
-export const kotlinCompletion: CompletionSource = completeFromList([
-  ...keywords,
-  ...types,
-  ...functions
-])
-
-/// Kotlin language support, with completion for keywords and the standard
-/// library.
+/// Kotlin language support, with completion for keywords, snippets, the
+/// standard library and the names declared in the file.
 export function kotlin() {
   return new LanguageSupport(kotlinLanguage, [
-    kotlinLanguage.data.of({autocomplete: kotlinCompletion})
+    kotlinLanguage.data.of({autocomplete: kotlinCompletion}),
+    kotlinLanguage.data.of({autocomplete: localCompletionSource})
   ])
 }
 
-export {parser}
+export {parser, kotlinCompletion, localCompletionSource, snippets}

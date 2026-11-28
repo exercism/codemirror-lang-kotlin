@@ -1,6 +1,6 @@
 {
-  "name": "@codincod/codemirror-lang-kotlin",
-  "version": "0.1.1",
+  "name": "@exercism/codemirror-lang-kotlin",
+  "version": "0.2.0",
   "description": "Kotlin language support for the CodeMirror code editor",
   "keywords": [
     "editor",
@@ -37,6 +37,7 @@
   "dependencies": {
     "@codemirror/autocomplete": "^6.0.0",
     "@codemirror/language": "^6.0.0",
+    "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
     "@lezer/lr": "^1.0.0"
   },
@@ -46,9 +47,9 @@
     "@lezer/generator": "^1.7.0",
     "typescript": "^5.6.0"
   },
-  "homepage": "https://codincod.com/",
+  "homepage": "https://github.com/exercism/codemirror-lang-kotlin",
   "repository": {
     "type": "git",
-    "url": "https://codeberg.org/reeven/codemirror-lang-kotlin"
+    "url": "https://github.com/exercism/codemirror-lang-kotlin"
   }
 }
