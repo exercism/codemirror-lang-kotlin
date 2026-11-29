@@ -38,6 +38,12 @@ platform, where it colours the editor people solve puzzles in.
 This code is released under an
 [MIT license](https://codeberg.org/reeven/codemirror-lang-kotlin/src/branch/master/LICENSE).
 
+## Install
+
+```bash
+npm install @exercism/codemirror-lang-kotlin
+```
+
 ## Usage
 
 ```javascript
@@ -134,14 +140,10 @@ not parsed. The guard and a branch whose condition is itself an `if` expression
 share a prefix that an LR parser cannot tell apart, and resolving it in the
 guard's favour cost more real files than it fixed.
 
-## Testing
+## Building and testing
 
+```bash
+npm install   # installs the dependencies and builds dist/
+npm run build # regenerates the parser and rebuilds dist/
+npm test      # builds, then runs the tests
 ```
-npm test                       # the parse specs, then highlighting and indentation
-npm run corpus -- path/to/code # error nodes over a directory of real Kotlin files
-```
-
-No corpus ships with the package, because none of that code is ours to
-redistribute. `npm run corpus` takes a directory and reports the share of files
-that parse with no error node, grouped by directory so that a project which
-drags the total down names itself.
