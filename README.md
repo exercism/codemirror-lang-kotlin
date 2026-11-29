@@ -1,29 +1,9 @@
 # @exercism/codemirror-lang-kotlin [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-kotlin.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-kotlin)
 
-This is Exercism's fork of
-[@codincod/codemirror-lang-kotlin](https://codeberg.org/reeven/codemirror-lang-kotlin),
-written by CodinCod. Exercism uses it for Kotlin in the editor on
-[exercism.org](https://exercism.org). Our changes are on the `main` branch,
-and the rest of this README is upstream's, apart from the sections on
-completion and the package name.
-
-The fork adds:
-
-- completion for the names declared in the file (functions, classes,
-  properties, parameters, locals, loop variables and imports), offered only
-  where each name is in scope.
-- snippets for functions, classes, `when`, loops, `if` and `try`.
-- completion for standard library functions. Functions called on their own are
-  offered in ordinary positions, and functions called on a value are offered
-  after a `.`. Nothing is offered inside strings or comments.
-- parsing of a primary constructor that starts on the line after the class
-  name.
-
----
-
 This package implements Kotlin language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
 [Lezer](https://lezer.codemirror.net/) grammar written for this package.
+Exercism uses it in the Kotlin editor on [exercism.org](https://exercism.org).
 
 CodeMirror 6 has never shipped Kotlin, and no Lezer grammar for it existed
 before this one. What gets used instead is the C-family stream mode ported from
@@ -32,11 +12,7 @@ above it can fold a function, indent a `when` or ask what the word under the
 cursor is. It also predates most of the language: string templates, raw
 strings, labels and annotations all come out as plain text.
 
-Written in part for [CodinCod](https://codincod.com/), a competitive coding
-platform, where it colours the editor people solve puzzles in.
-
-This code is released under an
-[MIT license](https://codeberg.org/reeven/codemirror-lang-kotlin/src/branch/master/LICENSE).
+This code is released under an [MIT license](LICENSE).
 
 ## Install
 
@@ -72,8 +48,9 @@ const view = new EditorView({
   class member anywhere in its class, and a top level declaration anywhere in
   the file. A lambda with no parameters offers `it`.
 
-Neither source offers anything inside a string, a comment or a name being
-declared. `snippets` holds the snippets on their own.
+Neither source offers anything inside a string, a comment, or where you
+declare a new name. The snippets cover functions, classes, `when`, loops, `if` and
+`try`. The package also exports them on their own as `snippets`.
 
 ## Coverage
 
@@ -84,6 +61,7 @@ typealiases, extension functions and properties, generics with variance and
 `suspend`, lambdas and trailing lambdas, callable references, destructuring,
 labels and labelled jumps, `when` with and without a subject, and every way
 Kotlin writes a string, including the multi dollar raw strings 2.2 added.
+A primary constructor may start on the line after the class name.
 
 Measured against 6 589 Kotlin files from six open source projects (ktor,
 detekt, kotlinx.coroutines, Exposed, kotlinx.serialization and okio), which is
@@ -147,3 +125,8 @@ npm install   # installs the dependencies and builds dist/
 npm run build # regenerates the parser and rebuilds dist/
 npm test      # builds, then runs the tests
 ```
+
+## Contributing
+
+Please read about how to [contribute to Exercism](https://exercism.org/docs/building).
+Be sure to read the Exercism [Code of Conduct](https://exercism.org/docs/using/legal/code-of-conduct).
