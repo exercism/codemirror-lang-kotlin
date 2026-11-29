@@ -1,6 +1,9 @@
-## 0.2.0 (Exercism fork)
+## 1.0.0
 
-Published as `@exercism/codemirror-lang-kotlin`.
+This is Exercism's first release of the package, published as
+`@exercism/codemirror-lang-kotlin`. It adds completion of the names in scope,
+snippets and standard library functions, and parses a primary constructor that
+starts on the line after the class name.
 
 ### New features
 
