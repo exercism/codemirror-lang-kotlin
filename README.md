@@ -3,7 +3,7 @@
 This is Exercism's fork of
 [@codincod/codemirror-lang-kotlin](https://codeberg.org/reeven/codemirror-lang-kotlin),
 written by CodinCod. Exercism uses it for Kotlin in the editor on
-[exercism.org](https://exercism.org). Our changes are on the `exercism` branch,
+[exercism.org](https://exercism.org). Our changes are on the `main` branch,
 and the rest of this README is upstream's, apart from the sections on
 completion and the package name.
 
@@ -13,8 +13,9 @@ The fork adds:
   properties, parameters, locals, loop variables and imports), offered only
   where each name is in scope.
 - snippets for functions, classes, `when`, loops, `if` and `try`.
-- standard library functions split into those called on their own and those
-  called after a `.`, with nothing offered inside strings or comments.
+- completion for standard library functions. Functions called on their own are
+  offered in ordinary positions, and functions called on a value are offered
+  after a `.`. Nothing is offered inside strings or comments.
 - parsing of a primary constructor that starts on the line after the class
   name.
 
