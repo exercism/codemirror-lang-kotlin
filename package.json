@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-kotlin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Kotlin language support for the CodeMirror code editor",
   "keywords": [
     "editor",
@@ -47,7 +47,7 @@
   "homepage": "https://github.com/exercism/codemirror-lang-kotlin",
   "repository": {
     "type": "git",
-    "url": "https://github.com/exercism/codemirror-lang-kotlin"
+    "url": "git+https://github.com/exercism/codemirror-lang-kotlin.git"
   },
   "bugs": {
     "url": "https://github.com/exercism/codemirror-lang-kotlin/issues"
