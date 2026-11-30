@@ -10,6 +10,8 @@ import {
   ifNotIn,
   snippetCompletion as snip
 } from "@codemirror/autocomplete"
+import {completeWords} from "./complete-words"
+import {onlyAtCursor} from "./typed-word"
 
 /// Snippets for the constructs a Kotlin file is mostly made of.
 export const snippets: readonly Completion[] = [
@@ -183,7 +185,7 @@ function isMember(context: CompletionContext) {
 }
 
 const memberSource = completeFromList(members)
-const globalSource = completeFromList([...snippets, ...keywords, ...types, ...globals])
+const globalSource = completeWords([...snippets, ...keywords, ...types, ...globals])
 
 /// Completion for Kotlin's keywords, snippets and the parts of the standard
 /// library that are reached for most. After a `.` it offers only the functions
@@ -318,7 +320,7 @@ export const localCompletionSource: CompletionSource = (
     const ordered = OrderedScopes.has(pos.name)
     for (const local of getScope(context.state.doc, pos)) {
       if (ordered && local.from >= inner.from) continue
-      if (seen.has(local.completion.label)) continue
+      if (seen.has(local.completion.label) || onlyAtCursor(context, local.completion.label)) continue
       seen.add(local.completion.label)
       options.push(local.completion)
     }
